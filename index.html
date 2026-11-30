@@ -369,6 +369,11 @@
   .hist-tools .spacer{flex:1}
   .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
   table.hist{width:100%;border-collapse:collapse;font-size:13px;min-width:960px}
+  table.hist th.sortable,table.hist th .ss{cursor:pointer;user-select:none;white-space:nowrap}
+  table.hist th.sortable:hover,table.hist th .ss:hover{color:var(--accent)}
+  table.hist th.on,table.hist th .ss.on{color:var(--accent)}
+  table.hist th .sa{display:inline-block;margin-left:4px;font-size:10px;opacity:.55}
+  table.hist th.on .sa,table.hist th .ss.on .sa{opacity:1}
   table.hist th{text-align:left;padding:10px 12px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-faint);border-bottom:1px solid var(--line);background:var(--surface-2);white-space:nowrap}
   table.hist td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
   table.hist tr:last-child td{border-bottom:none}
@@ -2472,10 +2477,10 @@ function renderHistory(){
   renderKPIs();renderMonthFilter();
   const body=$("#histBody");
   if(!docs.length){body.innerHTML=`<div class="empty-state"><div class="big">No saved documents yet</div><div>Create a quotation and press Save — it will appear here.</div></div>`;return}
-  const list=filtered();
+  const list=hsApply(filtered(),"doc",hsDocVal);
   if(!list.length){body.innerHTML=`<div class="empty-state"><div class="big">Nothing matches</div><div>Try another search, status or month.</div></div>`;return}
   const typeBadge={quotation:'<span class="badge quo">Quotation</span>',invoice:'<span class="badge inv">Invoice</span>',receipt:'<span class="badge received">Receipt</span>'};
-  body.innerHTML=`<div class="table-wrap"><table class="hist"><thead><tr><th>Number</th><th>Type</th><th>Customer</th><th>Event</th><th class="r">Amount</th><th>Status</th><th class="r">Actions</th></tr></thead><tbody>${
+  body.innerHTML=`<div class="table-wrap"><table class="hist"><thead><tr>${hsTh("doc","number","Number")}${hsTh("doc","type","Type")}${hsTh("doc","customer","Customer")}${hsTh("doc","event","Event")}${hsTh("doc","amount","Amount","r")}${hsTh("doc","status","Status")}<th class="r">Actions</th></tr></thead><tbody>${
     list.map(d=>{
       const isRec=d.type==="receipt", es=effStatus(d), st=d.type==="invoice"?INV_STATUS:QUO_STATUS;
       let link="";
@@ -3596,16 +3601,17 @@ function renderGroupedHistory(){
   const body=$("#histBody");
   if(!docs.length){body.innerHTML=`<div class="empty-state"><div class="big">No saved documents yet</div><div>Create a quotation and press Save — it will appear here.</div></div>`;return}
   const s=$("#search").value.trim().toLowerCase(), mo=$("#fltMonth").value;
-  const gs=bookingGroups().filter(g=>{
+  let gs=bookingGroups().filter(g=>{
     if(mo!=="all"&&!g.list.some(d=>(d.date||"").slice(0,7)===mo))return false;
     if(s&&!g.list.some(d=>(d.number+" "+d.bill.name+" "+d.bill.company+" "+d.bill.email+" "+d.bill.phone+" "+(d.rollerId||"")).toLowerCase().includes(s)))return false;
     return true;});
   if(!gs.length){body.innerHTML=`<div class="empty-state"><div class="big">Nothing matches</div><div>Try another search or month.</div></div>`;return}
+  gs=hsApply(gs,"grp",hsGrpVal);
   const loneDocs=bookingGroups().filter(g=>g.list.length===1&&(g.list[0].type==="receipt"||g.list[0].type==="invoice")&&lkUnlinked(g.list[0])).map(g=>g.list[0]).filter(d=>lkCandidates(d).length);
   const sugN=loneDocs.filter(d=>lkSuggestion(d)).length, loneN=loneDocs.length;
   const lkBar=loneN?`<div class="lk-bar"><span class="t">🔗 <b>${loneN}</b> older receipt/invoice${loneN>1?"s are":" is"} not linked to a booking${sugN?" — <b>"+sugN+"</b> have a clear match":""}. Link them so each booking shows on one row.</span>${sugN?`<button class="btn sm primary" type="button" id="lkAll">Link ${sugN} suggested</button>`:""}</div>`:"";
   const a=(d,txt)=>`<a data-od="${d.id}" title="Open ${esc(d.number)}">${esc(txt||d.number)}</a>`;
-  body.innerHTML=lkBar+`<div class="table-wrap"><table class="hist grp"><thead><tr><th>Customer</th><th>Event</th><th>Quotation</th><th>Invoice</th><th>Receipts</th><th class="r">Total · Paid · Balance</th><th>Status</th><th class="r">Actions</th></tr></thead><tbody>${
+  body.innerHTML=lkBar+`<div class="table-wrap"><table class="hist grp"><thead><tr>${hsTh("grp","customer","Customer")}${hsTh("grp","event","Event")}${hsTh("grp","quotation","Quotation")}${hsTh("grp","invoice","Invoice")}${hsTh("grp","receipts","Receipts")}<th class="r">${hsSpan("grp","total","Total")} · ${hsSpan("grp","paid","Paid")} · ${hsSpan("grp","balance","Balance")}</th>${hsTh("grp","status","Status")}<th class="r">Actions</th></tr></thead><tbody>${
     gs.map(g=>{
       const m=g.main, c=m.bill;
       const lone=g.list.length===1&&(m.type==="receipt"||m.type==="invoice")&&lkUnlinked(m);
@@ -3814,6 +3820,56 @@ function rfHint(){
   document.addEventListener("click",e=>{
     if(e.target.closest("#ovpRefund")){e.preventDefault();openRefund(current);return}
     const b=e.target.closest("[data-rf]");if(b){e.preventDefault();e.stopPropagation();const d=docs.find(x=>x.id===b.dataset.rf);if(d)openRefund(d)}
+  },true);
+})();
+
+/* =================== sortable History columns =================== */
+const HSORT_KEY="activate_pbj_histsort";
+let hSort=(()=>{try{return JSON.parse(localStorage.getItem(HSORT_KEY))||{}}catch(e){return {}}})();
+function hsToggle(v,k){const c=hSort[v];if(!c||c.k!==k)hSort[v]={k,dir:1};else if(c.dir===1)hSort[v]={k,dir:-1};else delete hSort[v];try{localStorage.setItem(HSORT_KEY,JSON.stringify(hSort))}catch(e){}}
+function hsApply(list,v,valOf){
+  const c=hSort[v];if(!c)return list;
+  const arr=list.map((x,i)=>({x,i,v:valOf(x,c.k)}));
+  arr.sort((a,b)=>{const ea=a.v==null||a.v==="",eb=b.v==null||b.v==="";if(ea!==eb)return ea?1:-1;if(ea)return a.i-b.i;
+    const r=typeof a.v==="number"&&typeof b.v==="number"?a.v-b.v:String(a.v).localeCompare(String(b.v),undefined,{numeric:true,sensitivity:"base"});
+    return r*c.dir||a.i-b.i});
+  return arr.map(o=>o.x);
+}
+function hsArrow(v,k){const c=hSort[v],on=c&&c.k===k;return {on,a:on?(c.dir===1?"▲":"▼"):"↕"}}
+function hsTh(v,k,label,cls){const h=hsArrow(v,k);return `<th class="${cls||""} sortable${h.on?" on":""}" data-sort="${v}:${k}" title="Sort by ${label} — tap again to reverse, 3rd tap to reset">${label}<span class="sa">${h.a}</span></th>`}
+function hsSpan(v,k,label){const h=hsArrow(v,k);return `<span class="ss${h.on?" on":""}" data-sort="${v}:${k}" title="Sort by ${label}">${label}<span class="sa">${h.a}</span></span>`}
+function noKey(n){const p=parseNo(n);return p?String(n).replace(/-\d{1,6}-\d{4}\s*$/,"")+"|"+p.year+"|"+String(p.seq).padStart(6,"0"):String(n||"")}
+function custName(d){return ((d&&d.bill&&(d.bill.company||d.bill.name))||"").trim()}
+function hsGrpVal(g,k){
+  switch(k){
+    case "customer":return custName(g.main||g.list[0]);
+    case "event":{const ev=g.list.find(d=>d.eventDate);return ev?ev.eventDate+" "+(ev.eventTime||""):null}
+    case "quotation":return g.q?noKey(g.q.number):null;
+    case "invoice":return g.iv?noKey(g.iv.number):null;
+    case "receipts":return g.rc.length?payTime(g.rc[g.rc.length-1]):null;
+    case "total":return num(g.total);
+    case "paid":return num(g.paid);
+    case "balance":return g.over?-num(g.over):num(g.bal);
+    case "status":return g.st||"";
+  }
+  return null;
+}
+function hsDocVal(d,k){
+  switch(k){
+    case "number":return noKey(d.number);
+    case "type":return d.type;
+    case "customer":return custName(d);
+    case "event":return d.eventDate?d.eventDate+" "+(d.eventTime||""):null;
+    case "amount":return d.type==="receipt"?num(d.amount):Math.max(0,...docTotals(d).map(t=>t.grand));
+    case "status":return effStatus(d);
+  }
+  return null;
+}
+(function(){
+  $("#histBody").addEventListener("click",e=>{
+    const t=e.target.closest("[data-sort]");if(!t)return;
+    e.preventDefault();e.stopPropagation();
+    const [v,k]=t.dataset.sort.split(":");hsToggle(v,k);renderHistory();
   },true);
 })();
 
