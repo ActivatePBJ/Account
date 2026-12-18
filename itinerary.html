@@ -110,6 +110,10 @@ details.more .grid{margin-top:12px}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .toolbar .l{display:flex;align-items:center;gap:10px;font-family:var(--display);font-size:20px;letter-spacing:.04em;text-transform:uppercase}
 .toolbar .r{display:flex;flex-wrap:wrap;gap:8px}
+.incl-list{display:grid;gap:2px}
+.incl-row{display:grid;grid-template-columns:auto 1fr auto;gap:9px;align-items:center;padding:6px 4px;font-size:13px;cursor:pointer;border-radius:6px}
+.incl-row:hover{background:rgba(127,127,127,.08)}
+.incl-row i{font-style:normal;font-size:11.5px;opacity:.65}
 .warnline{font-size:13px;color:var(--warn);background:var(--warn-bg);padding:8px 11px;border-radius:7px}
 .desk{background:#5B6770;border-radius:10px;padding:22px;overflow:auto;max-height:calc(100vh - 120px)}
 @media (max-width:980px){.desk{max-height:none;padding:10px}}
@@ -230,6 +234,12 @@ details.more .grid{margin-top:12px}
       <label class="choice" id="lunchWrap"><input type="checkbox" id="lunch"><div><b>Lunch &amp; rest in the private lounge</b><span>2 sessions only. The break between sessions becomes lunch and rest in the lounge (morning and afternoon sessions).</span></div></label>
       <label class="choice"><input type="checkbox" id="debrief"><div><b>Add closing debrief</b><span>10 minutes at the lobby. Last item of the event.</span></div></label>
 
+      <details class="more" id="inclBox">
+        <summary>Choose what to include</summary>
+        <p class="hint" style="margin:6px 2px 8px">Untick anything the group does not need. Times close up automatically. Sign-in and the game sessions always stay.</p>
+        <div class="incl-list"><label class="incl-row"><input type="checkbox" class="incl" data-k="arr" checked><span>Arrival & welcome speech</span><i>10 min</i></label><label class="incl-row"><input type="checkbox" class="incl" data-k="bnd" checked><span>Band briefing</span><i>10 min</i></label><label class="incl-row"><input type="checkbox" class="incl" data-k="seg" checked><span>Group segregation</span><i>10 min</i></label><label class="incl-row"><input type="checkbox" class="incl" data-k="sto" checked><span>Store belongings</span><i>10 min</i></label><label class="incl-row"><input type="checkbox" class="incl" data-k="b1" checked><span>Game / Session 1 briefing</span><i>10–15 min</i></label><label class="incl-row"><input type="checkbox" class="incl" data-k="brk" checked><span>Break or lunch (2 sessions)</span><i>flexible</i></label><label class="incl-row"><input type="checkbox" class="incl" data-k="b2" checked><span>Session 2 briefing (2 sessions)</span><i>30 min</i></label><label class="incl-row"><input type="checkbox" class="incl" data-k="ret" checked><span>Band return</span><i>15 min</i></label><label class="incl-row"><input type="checkbox" class="incl" data-k="deb" checked><span>Group debrief & merchandise</span><i>flexible</i></label><label class="incl-row"><input type="checkbox" class="incl" data-k="win" checked><span>Winners & close</span><i>15 min</i></label></div>
+      </details>
+
       <details class="more">
         <summary>Itinerary settings</summary>
         <div class="grid">
@@ -302,7 +312,7 @@ function read(){
     dur:parseInt($("sessMin").value)||90, pax, nonp:parseInt($("nonp").value)||0, sessions, mode,
     gsize:GROUP_MAX, locked:parseInt($("locked").value)||29,
     fnb:$("fnb").value, brk1:parseInt($("brk1").value)||0, ref:$("ref").value.trim(), status:$("status").value,
-    gift:$("gift").value.trim()||"Goodie bag", debrief:$("debrief").checked, lunch:$("lunch").checked && sessions===2, catering:$("catering").value.trim(), buyout: pax>=BUYOUT_MIN || quoteBuyout };
+    gift:$("gift").value.trim()||"Goodie bag", debrief:$("debrief").checked, lunch:$("lunch").checked && sessions===2, skip:[...document.querySelectorAll(".incl:not(:checked)")].map(x=>x.dataset.k), catering:$("catering").value.trim(), buyout: pax>=BUYOUT_MIN || quoteBuyout };
 }
 
 /* ---------- run of show ---------- */
@@ -311,34 +321,35 @@ function buildRos(s, G){
   const fnbDet = s.fnb==="Not included" ? "Rest and regroup" : (s.fnb==="Arranged by Activate Kuala Lumpur" ? "F&B arranged by Activate Kuala Lumpur" : "F&B provided by the organisation");
   const lunchDet = s.fnb==="Not included" ? "Lunch and rest in the private lounge" : (s.fnb==="Arranged by Activate Kuala Lumpur" ? "Lunch in the private lounge; F&B arranged by Activate Kuala Lumpur" : "Lunch in the private lounge; F&B provided by the organisation");
   const pre = [
-    {d:10,a:"Arrival & welcome speech",t:"Group arrives; welcome address"},
-    {d:10,a:"Band briefing",t:"How the player bands and locker bands work"},
-    {d:10,a:"Group segregation",t:`${G.txt} per the organisation's list; team leaders confirmed`},
-    {d:10,a:"Store belongings",t:store},
+    {d:10,a:"Arrival & welcome speech",t:"Group arrives; welcome address",key:"arr"},
+    {d:10,a:"Band briefing",t:"How the player bands and locker bands work",key:"bnd"},
+    {d:10,a:"Group segregation",t:`${G.txt} per the organisation's list; team leaders confirmed`,key:"seg"},
+    {d:10,a:"Store belongings",t:store,key:"sto"},
     {d:10,a:"Sign-in & band assignment",t:"iPad sign-in, then each player is assigned a band"},
   ];
   let rows;
   if(s.mode==="unlock"){
     rows = [...pre,
-      {d:10,a:"Session 1 briefing",t:"Rules and objective for the unlock round"},
+      {d:10,a:"Session 1 briefing",t:"Rules and objective for the unlock round",key:"b1"},
       {d:s.dur,a:"Game Session 1: Unlock"+(s.lunch?" (morning)":""),t:`Teams unlock as many of the ${s.locked} locked games as possible`,game:1,key:"s1"},
       s.lunch ? {d:60,a:"Lunch & rest (private lounge)",t:lunchDet,flex:[45,120],key:"brk"} : {d:60,a:"Break & light refreshments",t:fnbDet,flex:[30,120],key:"brk"},
-      {d:30,a:"Session 2 briefing",t:"How Session 1 unlocks give teams more scoring chances"},
+      {d:30,a:"Session 2 briefing",t:"How Session 1 unlocks give teams more scoring chances",key:"b2"},
       {d:s.dur,a:"Game Session 2: Main game"+(s.lunch?" (afternoon)":""),t:"Teams play to maximise points",game:1,key:"s2"},
     ];
   } else {
     const team = s.mode==="team";
     rows = [...pre,
-      {d:team?15:10,a:"Game briefing",t:team?"Team mode rules: how wins are counted":"Rules and scoring for the main game"},
+      {d:team?15:10,a:"Game briefing",t:team?"Team mode rules: how wins are counted":"Rules and scoring for the main game",key:"b1"},
       {d:s.dur,a:team?"Game Session: Team mode":"Game Session: Main game",t:team?"Teams play together to rack up as many wins as possible":"Teams fight for the highest total points",game:1,key:"s1"},
     ];
     if(s.brk1) rows.push({d:s.brk1,a:"Break & light refreshments",t:fnbDet,flex:[15,90],key:"brk"});
   }
-  rows.push({d:15,a:"Band return",t:"Team leaders return their group's bands at the lobby, group by group"});
+  rows.push({d:15,a:"Band return",t:"Team leaders return their group's bands at the lobby, group by group",key:"ret"});
   rows.push({d:60,a:"Group debrief & merchandise",t:"Each group shares learnings; merchandise redemption",flex:[30,90],key:"deb"});
-  rows.push({d:15,a:"Winners & close",t:`Winning team announced; ${s.gift.toLowerCase()} presented${s.debrief?"":"; event ends"}`});
+  rows.push({d:15,a:"Winners & close",t:`Winning team announced; ${s.gift.toLowerCase()} presented${s.debrief?"":"; event ends"}`,key:"win"});
   if(s.debrief) rows.push({d:10,a:"Closing debrief",t:"Quick debrief at the lobby; event ends",key:"cd"});
 
+  rows = rows.filter(r=>!(r.key && (s.skip||[]).includes(r.key)));
   // fit to event window
   let warn = "";
   const start = s.start ?? 600;
@@ -348,8 +359,8 @@ function buildRos(s, G){
     let slack = win - total;
     for(const r of rows.filter(r=>r.flex)){ if(!slack) break;
       const nd = Math.min(r.flex[1], Math.max(r.flex[0], r.d+slack)); slack -= (nd-r.d); r.d = nd; }
-    if(slack>0) warn = `The event window is ${slack} min longer than the run of show. Extend the end time or add a break.`;
-    if(slack<0) warn = `The run of show needs ${-slack} min more than the event window. It now ends at ${fmt(start+win-slack)}.`;
+    if(slack>0) warn = `The event window is ${slack} min longer than the run of show. Extend the end time, add a break, or add more items in "Choose what to include".`;
+    if(slack<0) warn = `The run of show needs ${-slack} min more than the event window. It now ends at ${fmt(start+win-slack)}. Untick items in "Choose what to include" to fit.`;
   }
   let t = start; rows.forEach(r=>{ r.s=t; r.e=t+r.d; t=r.e; });
   return {rows, start, end: s.end!=null && !warn.startsWith("The run of show") ? (s.end) : t, warn};
@@ -397,7 +408,7 @@ function render(){
         <li>The best team is the one with the most games unlocked in total.</li>
         <li>Games unlocked here carry into Session 2.</li></ul></div>
       <div class="avoid"><h4>Session 2</h4><div class="sesshead">Main game | ${range(s2.s,s2.e)}</div><ul>
-        <li>A 30-minute briefing runs first, from ${fmt(s2.s-30)}.</li>
+        ${r("b2")?`<li>A 30-minute briefing runs first, from ${fmt(s2.s-30)}.</li>`:""}
         <li>Teams that unlocked the most games in Session 1 have more chances to win points.</li>
         <li>Teams play for ${s.dur} minutes to build their final score.</li></ul></div>`;
   } else if(s.mode==="points"){
@@ -419,12 +430,20 @@ function render(){
   }
   const rosRows = R.rows.map(x=>`<tr class="${x.game?"game":""}"><td class="t">${range(x.s,x.e)}</td><td class="d">${x.d} min</td><td class="a">${esc(x.a)}</td><td>${esc(x.t)}</td></tr>`).join("");
   const fixedNote = s.sessions===2 ? `both ${s.dur}-minute game sessions stay as scheduled` : `the ${s.dur}-minute game session stays as scheduled`;
-  const confirm = [`Group list with ${G.g} team leaders, from the organisation`, `Winning team's gift (to be revised)`];
+  const confirm = [`Group list with ${G.g} team leaders, from the organisation`];
+  if(r("win")) confirm.push(`Winning team's gift (to be revised)`);
   if(brk && s.fnb!=="Not included") confirm.push(`F&B delivery time and setup area for the ${fmt(brk.s)} break`);
   if(s.lunch && brk) confirm.push(`Private lounge booking for the lunch break (${range(brk.s,brk.e)})`);
   if(s.mode==="team") confirm.push("Tie-break rule if teams finish level on wins");
   if(s.buyout) confirm.push("Venue buyout confirmation and payment");
 
+  const closingItems = [];
+  if(r("ret")) closingItems.push(`<li><b>Band return:</b> After ${s.sessions===2?"Session 2":"the game session"}, each team leader returns the group's bands at the lobby, one group at a time.</li>`);
+  if(deb) closingItems.push(`<li><b>Group debrief (${deb.d>=60?(deb.d/60===1?"1 hour":deb.d/60+" hours"):deb.d+" minutes"}):</b> Each group shares:
+        <ol><li>What they learned</li><li>What they could improve</li><li>One thing they will bring back to the workplace</li></ol></li>`,
+        `<li><b>Merchandise:</b> Players can redeem merchandise during the debrief.</li>`);
+  if(r("win")) closingItems.push(`<li><b>Winning team:</b> Receives a ${esc(s.gift.toLowerCase())}. The winners' gift will be confirmed soon.</li>`);
+  if(s.debrief) closingItems.push(`<li><b>Closing debrief (10 minutes):</b> The event ends with a short debrief at the lobby.</li>`);
   $("doc").innerHTML = `
   <img class="hdr" src="${HDR}" alt="Activate — Event Itinerary">
   <div class="body">
@@ -460,8 +479,8 @@ function render(){
     <ul>
       <li>Gathering the group at each briefing and transition</li>
       <li>Being the main point of contact for the game crew</li>
-      <li>Collecting the group's bands and returning them at the lobby after ${s.sessions===2?"Session 2":"the game session"}</li>
-      <li>Leading the group's debrief share-out</li>
+      ${r("ret")?`<li>Collecting the group's bands and returning them at the lobby after ${s.sessions===2?"Session 2":"the game session"}</li>`:""}
+      ${deb?`<li>Leading the group's debrief share-out</li>`:""}
     </ul></div>
 
     <h3>Run of show</h3>
@@ -471,15 +490,10 @@ function render(){
     <h3>Game format</h3>
     ${format}
 
-    <div class="avoid"><h3>Closing</h3>
+    ${closingItems.length?`<div class="avoid"><h3>Closing</h3>
     <ul>
-      <li><b>Band return:</b> After ${s.sessions===2?"Session 2":"the game session"}, each team leader returns the group's bands at the lobby, one group at a time.</li>
-      <li><b>Group debrief (${deb.d>=60?(deb.d/60===1?"1 hour":deb.d/60+" hours"):deb.d+" minutes"}):</b> Each group shares:
-        <ol><li>What they learned</li><li>What they could improve</li><li>One thing they will bring back to the workplace</li></ol></li>
-      <li><b>Merchandise:</b> Players can redeem merchandise during the debrief.</li>
-      <li><b>Winning team:</b> Receives a ${esc(s.gift.toLowerCase())}. The winners' gift will be confirmed soon.</li>
-      ${s.debrief?`<li><b>Closing debrief (10 minutes):</b> The event ends with a short debrief at the lobby.</li>`:""}
-    </ul></div>
+      ${closingItems.join("\n      ")}
+    </ul></div>`:""}
 
     <div class="avoid"><h3>To confirm</h3>
     <ul>${confirm.map(c=>`<li>${esc(c)}</li>`).join("")}</ul>
@@ -502,6 +516,7 @@ function onChange(){
   render();
 }
 FIELDS.forEach(id=>$(id).addEventListener("input", onChange));
+document.querySelectorAll(".incl").forEach(el=>el.addEventListener("change", onChange));
 document.querySelectorAll('input[name="sess"],input[name="mode"]').forEach(el=>el.addEventListener("change", onChange));
 
 function setTab(up){ $("tabUp").setAttribute("aria-pressed",up); $("tabMan").setAttribute("aria-pressed",!up); $("upPane").hidden=!up; }
