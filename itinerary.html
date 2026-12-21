@@ -657,18 +657,19 @@ function paginateForPdf(root){
 $("pdfBtn").onclick=async()=>{
   if(!window.html2pdf){ toast("PDF maker did not load. Use Download HTML instead."); return; }
   const btn=$("pdfBtn"); btn.disabled=true; btn.textContent="Building PDF…";
-  const holder=document.createElement("div"); holder.style.cssText="position:fixed;left:-10000px;top:0;width:210mm";
+  const holder=document.createElement("div"); holder.style.cssText="position:absolute;left:0;top:0;width:210mm;z-index:-1;pointer-events:none;background:#fff";
   const clone=$("doc").cloneNode(true); clone.removeAttribute("contenteditable"); clone.style.boxShadow="none"; clone.style.maxWidth="none"; clone.style.width="210mm"; clone.style.margin="0";
   clone.querySelectorAll(".ros").forEach(t=>t.style.minWidth="0");
   holder.appendChild(clone); document.body.appendChild(holder);
+  const prevX=window.scrollX, prevY=window.scrollY; window.scrollTo(0,0);   // capture from the top-left of the page
   try{
     if(document.fonts && document.fonts.ready) await document.fonts.ready;
     const imgs=[...clone.querySelectorAll("img")]; await Promise.all(imgs.map(im=>im.complete?0:new Promise(r=>{im.onload=im.onerror=r;})));
     paginateForPdf(clone);
-    const blob = await html2pdf().set({margin:0,image:{type:"jpeg",quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff"},jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},pagebreak:{mode:[]}}).from(clone).outputPdf("blob");
+    const blob = await html2pdf().set({margin:0,image:{type:"jpeg",quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff",scrollX:0,scrollY:0,x:0,y:0,windowWidth:Math.max(clone.scrollWidth,794)},jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},pagebreak:{mode:[]}}).from(clone).outputPdf("blob");
     await save(fileBase()+".pdf", blob);
   }catch(e){ toast("Couldn't build the PDF. Try Download HTML."); }
-  finally{ holder.remove(); btn.disabled=false; btn.textContent="Download PDF"; }
+  finally{ holder.remove(); window.scrollTo(prevX,prevY); btn.disabled=false; btn.textContent="Download PDF"; }
 };
 $("printBtn").onclick=()=>window.print();
 $("copyBtn").onclick=()=>{
